@@ -423,7 +423,9 @@ kbd {
 }
 .home-body { flex: 1 1 auto; min-height: 0; position: relative; }
 .hview { height: 100%; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: hidden; }
-.hview-play { justify-content: center; }
+/* "safe center": centred when it fits, starts at the top and scrolls when it doesn't, so nothing is ever cut off */
+.hview-play { justify-content: safe center; overflow-y: auto; scrollbar-width: thin; }
+
 .hview > h2 { margin: 0; }
 .pager { flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 .pager .cols { height: 100%; column-width: min(440px, calc(100vw - 48px)); column-gap: 28px; column-fill: auto; margin: 0; }
@@ -608,6 +610,15 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) {
   .banner, .rc-meter > i { transition: none; }
+}
+/* short windows (laptops at 100% zoom): tighter home screen so it fits without scrolling */
+@media (max-height: 820px) {
+  .hview-play .disclaimer { font-size: 11px; line-height: 1.4; padding: 5px 10px; max-width: 78ch; }
+  .hero-copy { gap: 8px; }
+  .hero-copy h1 { font-size: clamp(40px, 6vw, 56px); }
+  .hero-copy h1 em { font-size: 17px; margin-top: 4px; }
+  .hero-copy .lead { font-size: 13.5px; line-height: 1.45; }
+  .start-card { padding-top: 12px; padding-bottom: 12px; gap: 8px; }
 }
 </style>
 </head>

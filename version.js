@@ -11,6 +11,7 @@ window.HBP_RELEASES = [
       'Blurt has no downvotes, so on Blurt the downvote event becomes "Downvote 404": a spammer cannot find the button, burns fees out of spite, and a row of ash rises.',
       'Versus rooms are shared: Hive and Blurt players can meet in the same room.',
       'Witness vote links now open a working voting page.',
+      'Home screen fits short windows (laptops at 100% zoom): nothing is cut off at the top any more, and it scrolls if it still does not fit.',
     ],
   },
   {
@@ -157,8 +158,16 @@ window.HBP_RELEASES = [
     var html = '🎮 BeeTris is a fork of <b>Hive Block Producer</b>, the original game by ' +
       '<a href="https://peakd.com/@deanliu" target="_blank" rel="noopener" style="color:inherit">@deanliu</a>. Thank you! 🐝';
     var spots = [];
-    var disc = document.querySelectorAll('.disclaimer');
-    if (disc.length) spots.push(disc[disc.length - 1].parentNode);
+    var disc = document.querySelectorAll('.home .hero-copy .disclaimer');
+    // on the home screen the credit shares the last note box (one box less, so the screen fits on short windows)
+    if (disc.length && !disc[disc.length - 1].querySelector('.credit-deanliu')) {
+      var span = document.createElement('span');
+      span.className = 'credit-deanliu';
+      span.setAttribute('data-bt-keep', '');
+      span.style.display = 'block'; span.style.marginTop = '4px';
+      span.innerHTML = html;
+      disc[disc.length - 1].appendChild(span);
+    }
     var info = document.getElementById('view-info');
     if (info) spots.push(info);
     spots.forEach(function (parent) {

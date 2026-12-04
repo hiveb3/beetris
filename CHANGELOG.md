@@ -11,6 +11,7 @@ Versions follow vMAJOR.MINOR.PATCH: new features bump MINOR, bug fixes bump PATC
 - Blurt has no downvotes, so on Blurt the downvote event becomes "Downvote 404": a spammer cannot find the button, burns fees out of spite, and a row of ash rises.
 - Versus rooms are shared: Hive and Blurt players can meet in the same room.
 - Witness vote links now open a working voting page.
+- Home screen fits short windows (laptops at 100% zoom): nothing is cut off at the top any more, and it scrolls if it still does not fit.
 
 ## v0.14.0 (2026-10-30)
 
