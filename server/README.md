@@ -20,6 +20,12 @@ Small Node service for versus play and Hive login. See [../docs/ARCHITECTURE.md]
 - `test.js` / `test-leaderboard.js`: end-to-end checks (`npm test` runs both) with a throwaway key and a
   fake chain lookup.
 
+Multi-chain: every endpoint takes an optional `chain` (`hive` by default, or `blurt`): `GET /auth/challenge?chain=blurt`,
+`GET /leaderboard?chain=blurt`, `POST /leaderboard/submit {chain:'blurt', …}`. Chain settings (key prefix, chain id,
+nodes, custom_json id `beetris` on Blurt, file names) live in `chains.js`. Blurt keeps its own `leaderboard-blurt.json`
+and `leaderboard-history-blurt.json`; a Blurt score is found by transaction id or, if the wallet gave none, in the
+player's recent account history. Optional `nodes-blurt.json` and `LOCAL_BLURT_NODE` work like their Hive twins.
+
 Environment: `PORT` (default 8787), `ALLOWED_ORIGIN` (default `https://d-bot-2026.github.io`),
 `LOCAL_HIVE_NODE` (optional — if this server happens to run alongside its own full hived node on the
 same host, e.g. a witness node, set this to its local RPC address and it's always tried first, before

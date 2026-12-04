@@ -8,6 +8,7 @@ const { WebSocketServer } = require('ws');
 const { verifyLogin, defaultClient } = require('./hive-verify');
 const { submitScore, getLeaderboard, getLeaderboardPeriod, getRank } = require('./leaderboard');
 const { getPlaylist, setPlaylist } = require('./playlists');
+const { chainOf } = require('./chains');
 
 const LIMITS = {
   msgBytes: 4096, msgsPerSecond: 30, playersPerRoom: 8, challengeMs: 5 * 60e3, sessionMs: 7 * 864e5,
@@ -19,7 +20,10 @@ const LIMITS = {
   rateGraceS: 2,            // floor for elapsed-time-since-start so early bursts aren't divided by ~0
 };
 
-function createServer({ allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://d-bot-2026.github.io', hiveClient = null } = {}) {
+function createServer({ allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://d-bot-2026.github.io', hiveClient = null, blurtClient = null } = {}) {
+  // Multi-chain: every endpoint takes an optional chain ('hive' default, or 'blurt'). Sessions remember their
+  // chain, so a Blurt login never counts as a Hive one, and each chain has its own leaderboard and playlists.
+  const clientFor = chain => (chain === 'blurt' ? blurtClient : hiveClient) ?? undefined;
   // hiveClient, when not overridden (tests pass a fake one), is left null here and built fresh per
   // verification below via defaultClient() — so an updated nodes.json takes effect on the very next
   // login without needing to restart the relay process.
@@ -41,10 +45,12 @@ function createServer({ allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://d
     if (req.method === 'OPTIONS') return json(res, 204, {});
     if (req.method === 'GET' && url.pathname === '/auth/challenge') {
       const username = String(url.searchParams.get('user') || '').toLowerCase();
+      const chain = chainOf(url.searchParams.get('chain'));
       if (!/^[a-z][a-z0-9.-]{2,15}$/.test(username)) return json(res, 400, { error: 'invalid-name' });
-      const challenge = `hive-block-producer login\naccount: ${username}\ntime: ${new Date().toISOString()}\nnonce: ${crypto.randomBytes(12).toString('hex')}`;
-      challenges.set(challenge, { username, expires: Date.now() + LIMITS.challengeMs });
-      console.log(`[auth/challenge] user=${username || '(empty)'}`);
+      const head = chain === 'blurt' ? 'beetris login\nchain: blurt' : 'hive-block-producer login';
+      const challenge = `${head}\naccount: ${username}\ntime: ${new Date().toISOString()}\nnonce: ${crypto.randomBytes(12).toString('hex')}`;
+      challenges.set(challenge, { username, chain, expires: Date.now() + LIMITS.challengeMs });
+      console.log(`[auth/challenge] chain=${chain} user=${username || '(empty)'}`);
       return json(res, 200, { challenge });
     }
     if (req.method === 'POST' && url.pathname === '/auth/verify') {
@@ -59,27 +65,30 @@ function createServer({ allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://d
       }
       // hiveClient ?? undefined: lets verifyLogin's own default parameter build a fresh client (picking up
       // the latest nodes.json) when no override was passed, since `null` alone wouldn't trigger a JS default param.
-      const v = await verifyLogin({ username: c.username, challenge: body.challenge, signature: body.signature }, hiveClient ?? undefined).catch(() => ({ ok: false, reason: 'node-error' }));
-      if (!v.ok) { console.log(`[auth/verify] fail reason=${v.reason || 'unknown'} user=${c.username}`); return json(res, 401, v); }
+      const v = await verifyLogin({ username: c.username, challenge: body.challenge, signature: body.signature }, clientFor(c.chain), c.chain).catch(() => ({ ok: false, reason: 'node-error' }));
+      if (!v.ok) { console.log(`[auth/verify] fail chain=${c.chain} reason=${v.reason || 'unknown'} user=${c.username}`); return json(res, 401, v); }
       const token = crypto.randomBytes(24).toString('hex');
-      sessions.set(token, { username: c.username, expires: Date.now() + LIMITS.sessionMs });
-      console.log(`[auth/verify] ok user=${c.username}`);
-      return json(res, 200, { ok: true, token, username: c.username });
+      sessions.set(token, { username: c.username, chain: c.chain, expires: Date.now() + LIMITS.sessionMs });
+      console.log(`[auth/verify] ok chain=${c.chain} user=${c.username}`);
+      return json(res, 200, { ok: true, token, username: c.username, chain: c.chain });
     }
     if (req.method === 'GET' && url.pathname === '/leaderboard') {
       const period = url.searchParams.get('period') || 'alltime';
       const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit'), 10) || 20, 1), 50);
       const offset = Math.max(parseInt(url.searchParams.get('offset'), 10) || 0, 0);
       const me = url.searchParams.get('username');
-      const board = getLeaderboardPeriod({ period, limit, offset });
-      if (me) board.me = getRank(String(me).toLowerCase(), period);
+      const chain = chainOf(url.searchParams.get('chain'));
+      const board = getLeaderboardPeriod({ period, limit, offset, chain });
+      board.chain = chain;
+      if (me) board.me = getRank(String(me).toLowerCase(), period, chain);
       return json(res, 200, board);
     }
     if (req.method === 'POST' && url.pathname === '/leaderboard/submit') {
       let body; try { body = await readBody(req); } catch (e) { return json(res, 400, { error: 'bad-body' }); }
       const username = String(body.username || '').toLowerCase();
       const score = Number(body.score);
-      const r = await submitScore({ username, txId: body.txId, score }, hiveClient ?? undefined)
+      const chain = chainOf(body.chain);
+      const r = await submitScore({ username, txId: body.txId, score }, clientFor(chain), chain)
         .catch(() => ({ ok: false, reason: 'node-error' }));
       return json(res, r.ok ? 200 : 400, r);
     }
@@ -90,8 +99,10 @@ function createServer({ allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://d
       const token = String(req.method === 'GET' ? url.searchParams.get('token') || '' : body.token || '');
       const s = token && sessions.get(token);
       if (!s || s.expires < Date.now()) return json(res, 401, { error: 'login-required' });
-      if (req.method === 'GET') return json(res, 200, { ok: true, username: s.username, playlist: getPlaylist(s.username) });
-      return json(res, 200, { ok: true, username: s.username, playlist: setPlaylist(s.username, body.tracks) });
+      // Hive keeps plain names as keys (existing playlists); Blurt names get a prefix so they never collide
+      const key = s.chain === 'blurt' ? 'blurt:' + s.username : s.username;
+      if (req.method === 'GET') return json(res, 200, { ok: true, username: s.username, chain: s.chain || 'hive', playlist: getPlaylist(key) });
+      return json(res, 200, { ok: true, username: s.username, chain: s.chain || 'hive', playlist: setPlaylist(key, body.tracks) });
     }
     json(res, 404, { error: 'not-found' });
   });
@@ -116,7 +127,7 @@ function createServer({ allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://d
   wss.on('connection', (ws, req) => {
     const origin = req.headers.origin;
     if (allowedOrigin !== '*' && origin && origin !== allowedOrigin) { ws.close(1008, 'origin'); return; }
-    let room = null, budget = LIMITS.msgsPerSecond, hive = null;
+    let room = null, budget = LIMITS.msgsPerSecond, hive = null, chain = null;
     matchState.set(ws, { startedAt: 0, totalLines: 0, lastAttackAt: 0 });
     const refill = setInterval(() => { budget = LIMITS.msgsPerSecond; }, 1000);
     ws.on('message', raw => {
@@ -132,6 +143,7 @@ function createServer({ allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://d
       if (msg.t === 'hello') {
         const s = msg.token && sessions.get(msg.token);
         hive = s && s.expires > Date.now() ? s.username : null;
+        chain = hive ? (s.chain || 'hive') : null;
         delete msg.token;
       }
       if (msg.t === 'start') {
@@ -142,7 +154,8 @@ function createServer({ allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://d
         const lines = Number(msg.lines) || 0;
         if (lines < 1 || lines > 4 || !plausibleAttack(ws, lines)) return; // drop implausible/forged attacks silently
       }
-      msg.hive = hive; // only the server may vouch for a Hive name
+      msg.hive = hive; // only the server may vouch for an account name (field name kept for old clients)
+      msg.chain = chain; // 'hive' | 'blurt' | null: rooms are shared, so Hive and Blurt players can meet
       const out = JSON.stringify(msg);
       for (const peer of rooms.get(room)) if (peer !== ws && peer.readyState === 1) peer.send(out);
     });

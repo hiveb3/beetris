@@ -220,6 +220,8 @@ function submit() {
    <div class="row"><button class="btn" id="go">Publish</button> <button class="btn g" id="pv">Preview</button> <span class="fee" id="fe"></span></div><div id="pre" class="body" style="margin-top:14px"></div></div>`;
   const $ = id => document.getElementById(id);
   try { $("b").value = localStorage.getItem("bb_draft") || ""; } catch (e) {}
+  if (PREFILL) { if (PREFILL.get("body")) $("b").value = PREFILL.get("body"); if (PREFILL.get("title")) $("t").value = PREFILL.get("title");
+    if (PREFILL.get("tags")) $("tg").value = PREFILL.get("tags"); }
   const build = () => { const tags = $("tg").value.toLowerCase().split(/[\s,#]+/).filter(Boolean).slice(0, 8), cat = ($("g").value.trim().toLowerCase() || tags[0] || "blurt");
     return [["comment", {parent_author: "", parent_permlink: cat, author: USER, permlink: perm($("t").value), title: $("t").value.trim(), body: $("b").value,
       json_metadata: JSON.stringify({app: "beeblurt/0.1", format: "markdown", tags: [cat, ...tags.filter(t => t !== cat)].slice(0, 8)})}]]; };
@@ -235,8 +237,12 @@ document.getElementById("wvote").onclick = async ev => { ev.preventDefault();
     if (await broadcast([["account_witness_vote", {account: USER, witness: "blurtbee", approve: true}]], "Active")) toast("Thank you! 🐝💛"); };
 
 // ---------- router ----------
+let PREFILL = null;
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1) || "/trending"); const parts = h.split("/").filter(Boolean);
+  // "#/submit?body=…&title=…" opens the editor already filled in (used by BeeTris to share scores)
+  const raw = location.hash.slice(1) || "/trending", qi = raw.indexOf("?");
+  PREFILL = qi < 0 ? null : new URLSearchParams(raw.slice(qi + 1));
+  const h = decodeURIComponent(qi < 0 ? raw : raw.slice(0, qi)); const parts = h.split("/").filter(Boolean);
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", "#" + h === a.getAttribute("href")));
   window.scrollTo(0, 0);
   if (!parts.length || ["trending", "hot", "created"].includes(parts[0])) return feed(parts[0] || "trending", parts[1] || "", parts[0]);

@@ -5,6 +5,13 @@ Versions follow vMAJOR.MINOR.PATCH: new features bump MINOR, bug fixes bump PATC
 
 <!-- Generated from version.js by scripts/changelog.js. Edit version.js, not this file. -->
 
+## v0.15.0 (2026-12-04)
+
+- BeeTris now runs on Blurt too: hiveb3.github.io/beetris/blurt/ is the same game with BLURT, BP and Bandwidth, login with WhaleVault and its own on-chain leaderboard.
+- Blurt has no downvotes, so on Blurt the downvote event becomes "Downvote 404": a spammer cannot find the button, burns fees out of spite, and a row of ash rises.
+- Versus rooms are shared: Hive and Blurt players can meet in the same room.
+- Witness vote links now open a working voting page.
+
 ## v0.14.0 (2026-10-30)
 
 - My playlist: in Controls, choose which tracks play. Logged in with Hive, your playlist is saved to your account and follows you to any device.

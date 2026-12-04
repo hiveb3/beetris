@@ -5,7 +5,8 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..');
-const sandbox = { window: {} };
+// version.js also adds the credit line to the page; a dummy document keeps that part quiet here
+const sandbox = { window: {}, document: { readyState: 'loading', addEventListener() {} } };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'version.js'), 'utf8'), sandbox);
 const releases = sandbox.window.HBP_RELEASES;
 

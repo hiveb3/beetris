@@ -4,6 +4,16 @@
    Versioning: vMAJOR.MINOR.PATCH. New features bump MINOR, bug fixes bump PATCH; v1.0.0 marks the end of beta. */
 window.HBP_RELEASES = [
   {
+    version: '0.15.0',
+    date: '2026-12-04',
+    notes: [
+      'BeeTris now runs on Blurt too: hiveb3.github.io/beetris/blurt/ is the same game with BLURT, BP and Bandwidth, login with WhaleVault and its own on-chain leaderboard.',
+      'Blurt has no downvotes, so on Blurt the downvote event becomes "Downvote 404": a spammer cannot find the button, burns fees out of spite, and a row of ash rises.',
+      'Versus rooms are shared: Hive and Blurt players can meet in the same room.',
+      'Witness vote links now open a working voting page.',
+    ],
+  },
+  {
     version: '0.14.0',
     date: '2026-10-30',
     notes: [
@@ -155,6 +165,7 @@ window.HBP_RELEASES = [
       if (parent.querySelector('.credit-deanliu')) return;
       var p = document.createElement('p');
       p.className = 'disclaimer credit-deanliu';
+      p.setAttribute('data-bt-keep', ''); // the original game's name stays "Hive Block Producer" on Blurt too
       p.innerHTML = html;
       parent.appendChild(p);
     });

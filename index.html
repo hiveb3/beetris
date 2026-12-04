@@ -634,10 +634,10 @@ kbd {
             <button class="primary" type="submit" data-i18n="guestPlay">以訪客身分開始</button>
             <button class="secondary hive-login" id="homeHiveLoginBtn" type="button"><span data-i18n="hiveLogin">用 Hive 帳號登入</span></button>
             <p class="note login-note" data-i18n="loginNote"></p>
-            <p class="note onboard-note">🐝 <span data-i18n="newToHive">New to Hive?</span> <a href="https://ecency.com/signup/free?referral=hive3" target="_blank" rel="noopener" data-i18n="createAccount">Create a free account on Ecency</a></p>
+            <p class="note onboard-note">🐝 <span data-i18n="newToHive">New to Hive?</span> <a href="https://ecency.com/signup/free?referral=hive3" id="signupLink" target="_blank" rel="noopener" data-i18n="createAccount">Create a free account on Ecency</a></p>
           </form>
           <p class="disclaimer"><span data-i18n="disclaimer"></span> <span data-i18n="unofficial"></span></p>
-          <p class="disclaimer">🐝 Fun fact: <a href="https://vote.hive.uno/@hive3" target="_blank" rel="noopener" style="color:inherit">@hive3</a> is a real Hive witness, not just this game's theme. A vote helps it actually produce blocks!</p>
+          <p class="disclaimer" id="funFact">🐝 Fun fact: <a href="https://wallet.hive.blog/~witnesses?highlight=hive3" target="_blank" rel="noopener" style="color:inherit">@hive3</a> is a real Hive witness, not just this game's theme. A vote helps it actually produce blocks!</p>
         </div>
       </div>
     </div>
@@ -694,7 +694,7 @@ kbd {
         <button type="button" class="primary" id="supportSendBtn" style="width:100%">Send with Keychain</button>
         <p class="note" id="supportStatus" style="font-size:12px;min-height:1.2em"></p>
       </div>
-      <div class="pager"><div class="changelog cols" id="changelog" lang="en"></div></div>
+      <div class="pager"><div class="changelog cols" id="changelog" lang="en" data-bt-keep></div></div>
       <p class="pager-hint" data-i18n="moreHint" hidden></p>
     </div>
   </div>
@@ -827,6 +827,7 @@ kbd {
 <div class="rotate-hint" id="rotateHint" data-i18n="rotateHint"></div>
 <div class="overlay" id="overlay"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 
+<script src="chain.js"></script>
 <script src="version.js"></script>
 <script src="i18n.js"></script>
 <script>
@@ -908,8 +909,10 @@ function ensureFont(code) {
   link.href = `https://fonts.googleapis.com/css2?family=${f}:wght@400;500;700&display=swap`;
   document.head.append(link);
 }
+const BT = window.BT;
 function t(key, p = {}) {
-  const s = I18N[lang][key] ?? I18N.en[key] ?? key;
+  // chain overrides first (e.g. Blurt's "Downvote 404"), then the language, then English; BT.fix swaps Hive words on Blurt
+  const s = BT.fix((BT.i18n[lang] || {})[key] ?? I18N[lang][key] ?? I18N.en[key] ?? key);
   return s.replace(/\{(\w+)\}/g, (_, k) => (p[k] ?? ''));
 }
 function rotateM(m, dir) {
@@ -1241,7 +1244,7 @@ function renderFeed() {
     el.feed.append(li);
   }
 }
-function floatText(text, x, y, color = '#fff') { S.fx.push({ text, x, y, color, life: 1100, max: 1100 }); }
+function floatText(text, x, y, color = '#fff') { S.fx.push({ text: BT.fix(text), x, y, color, life: 1100, max: 1100 }); }
 function burst(x, y, color, n = 10, speed = 6) {
   if (REDUCED) n = Math.min(n, 3);
   for (let i = 0; i < n; i++) {
@@ -1455,7 +1458,7 @@ function filledCells() {
 const EVENTS = [
   { id: 'upvote', w: 2, run() {
       const who = pick(ACCTS), m = mult();
-      if (!boardHasBlocks()) { addHive(100 * m); log('upEmptyLog', { who, g: fmt3(100 * m) }, 'good'); banner(t('upT'), `+${fmt3(100 * m)} HIVE`, 'good'); sfx('good'); return; }
+      if (!boardHasBlocks()) { addHive(100 * m); log('upEmptyLog', { who, g: fmt3(100 * m) }, 'good'); banner(t('upT'), `+${fmt3(100 * m)} ${BT.coin}`, 'good'); sfx('good'); return; }
       for (let x = 0; x < COLS; x++) if (S.board[ROWS - 1][x]) burst(x + 0.5, ROWS - 0.5, '#7bd389', 2, 4);
       S.board.pop(); S.board.unshift(emptyRow());
       resolveOverlap();
@@ -1479,7 +1482,7 @@ const EVENTS = [
   } },
   { id: 'airdrop', w: 2, run() {
       const cells = shuffle(filledCells().filter(([x, y]) => !S.board[y][x].k && S.board[y][x].t !== 'G')).slice(0, 3);
-      if (!cells.length) { addHive(500); log('airEmptyLog', {}, 'good'); banner(t('airT'), '+0.500 HIVE', 'good'); sfx('coin'); return; }
+      if (!cells.length) { addHive(500); log('airEmptyLog', {}, 'good'); banner(t('airT'), '+0.500 ' + BT.coin, 'good'); sfx('coin'); return; }
       for (const [x, y] of cells) { S.board[y][x].k = 'coin'; burst(x + 0.5, y + 0.5, '#e31337', 6, 4); }
       log('airLog', { n: cells.length }, 'good');
       banner(t('airT'), t('airD', { n: cells.length }), 'good');
@@ -1520,7 +1523,7 @@ const EVENTS = [
   { id: 'spam', w: 1, when: () => !S.warm && S.t > 25000, run() {
       S.rc = Math.max(0, S.rc - 40);
       log('spamLog', { who: pick(SPAMMERS) }, 'bad');
-      banner(t('spamT'), 'RC -40', 'bad');
+      banner(t('spamT'), BT.rc + ' -40', 'bad');
       sfx('bad');
   } },
 ];
@@ -1740,7 +1743,7 @@ function togglePause() {
       <div class="actions"><button class="primary" data-act="resume" type="button">${t('resumeBtn')}</button>
       <button class="secondary" data-act="start" type="button">${t('restartBtn')}</button>
       <button class="secondary" data-act="home" type="button">${t('homeBtn')}</button>${langMenuBtn()}</div>
-      <p class="ver-note">BeeTris v${VERSION.version} · 🐝 Like the theme? The real <a href="https://vote.hive.uno/@hive3" target="_blank" rel="noopener" style="color:inherit">@hive3</a> is an actual Hive witness — a vote would mean a lot!</p>`);
+      <p class="ver-note">BeeTris v${VERSION.version} · 🐝 Like the theme? The real <a href="${BT.voteUrl}" target="_blank" rel="noopener" style="color:inherit">@${BT.witness}</a> is an actual Hive witness — a vote would mean a lot!</p>`);
   } else if (S.state === 'pause') {
     S.state = 'play'; el.overlay.hidden = true; sheetFn = null;
   }
@@ -1784,10 +1787,10 @@ function gameOver() {
     <button class="secondary" data-act="share" type="button" data-total="${total}" data-lines="${g.lines}" data-hf="${g.hfMax}">📣 Share result</button>
     <div class="actions"><button class="primary" data-act="start" type="button">${t('againBtn')}</button>
     <button class="secondary" data-act="home" type="button">${t('homeBtn')}</button>${langMenuBtn()}</div>
-    <p class="ver-note">BeeTris v${VERSION.version} · 🐝 <a href="https://vote.hive.uno/@hive3" target="_blank" rel="noopener" style="color:inherit">Vote the real @hive3 witness</a></p>`); }, 700);
+    <p class="ver-note">BeeTris v${VERSION.version} · 🐝 <a href="${BT.voteUrl}" target="_blank" rel="noopener" style="color:inherit">Vote the real @${BT.witness} witness</a></p>`); }, 700);
 }
 function shareScore(total, lines, hf, btn) {
-  const text = `I just scored ${fmt3(total)} on BeeTris 🐝🧱 — ${lines} lines cleared, HF${hf}. Can you beat me?\nhttps://hiveb3.github.io/beetris/`;
+  const text = `I just scored ${fmt3(total)} on BeeTris 🐝🧱 — ${lines} lines cleared, HF${hf}. Can you beat me?\n${BT.site}`;
   const copy = navigator.clipboard && navigator.clipboard.writeText
     ? navigator.clipboard.writeText(text).then(() => true).catch(() => false)
     : Promise.resolve(false);
@@ -1796,7 +1799,7 @@ function shareScore(total, lines, hf, btn) {
     wrap.className = 'note';
     wrap.style.marginTop = '6px';
     wrap.innerHTML = (ok ? '✅ Copied! ' : '⚠️ Could not auto-copy — select the text below. ') +
-      `Paste it on <a href="https://ecency.com/waves" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Ecency Waves</a> or <a href="https://peakd.com" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">PeakD</a>.` +
+      `Paste it on ${BT.shareWhere}.` +
       (ok ? '' : `<br><textarea readonly style="width:100%;margin-top:6px;background:var(--bg-deep);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px" rows="3">${text}</textarea>`);
     if (btn.nextElementSibling && btn.nextElementSibling.classList.contains('share-note')) btn.nextElementSibling.remove();
     wrap.classList.add('share-note');
@@ -1823,7 +1826,7 @@ function broadcastScore(stats, btn) {
       const score = Number((stats.total / 1000).toFixed(3)); // must match net/hive-auth.js postScore()'s own rounding
       fetch(`${window.HBP_RELAY_HTTP || ''}/leaderboard/submit`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, txId: r.txId, score }),
+        body: JSON.stringify({ username, txId: r.txId, score, chain: BT.id }),
       }).catch(() => { /* leaderboard registration is best-effort; the on-chain post itself already succeeded */ });
       // offer a quick way to see where that score landed, right when the player cares most about it
       if (!btn.nextElementSibling || btn.nextElementSibling.dataset.act !== 'viewleaderboard') {
@@ -1852,25 +1855,25 @@ el.sheet.addEventListener('click', e => {
   }
   if (act === 'share') { shareScore(Number(b.dataset.total), Number(b.dataset.lines), Number(b.dataset.hf), b); return; }
   if (act === 'postscore') {
-    if (!confirm('This will broadcast your score on the Hive blockchain (uses Resource Credits, not HIVE). Chain data is public and permanent. Continue?')) return;
+    if (!confirm(`This will broadcast your score on the ${BT.name} blockchain (${BT.feeNote}). Chain data is public and permanent. Continue?`)) return;
     const stats = { total: Number(b.dataset.total), lines: Number(b.dataset.lines), hf: Number(b.dataset.hf), seconds: Number(b.dataset.seconds), seed: Number(b.dataset.seed) };
     broadcastScore(stats, b);
   }
   if (act === 'loginpost') {
-    if (!window.HBPAuth || !window.HBPAuth.hasKeychain()) { alert('Hive Keychain extension not found. Install it to log in and post your score on-chain.'); return; }
-    const name = prompt('Hive username:');
+    if (!window.HBPAuth || !window.HBPAuth.hasKeychain()) { BT.alert('Hive Keychain extension not found. Install it to log in and post your score on-chain.'); return; }
+    const name = BT.prompt('Hive username:');
     if (!name) return;
     const stats = { total: Number(b.dataset.total), lines: Number(b.dataset.lines), hf: Number(b.dataset.hf), seconds: Number(b.dataset.seconds), seed: Number(b.dataset.seed) };
     const original = b.textContent;
     b.disabled = true; b.textContent = 'Signing in…';
     window.HBPAuth.login(name, { server: window.HBP_RELAY_HTTP })
       .then(() => {
-        if (!confirm('This will broadcast your score on the Hive blockchain (uses Resource Credits, not HIVE). Chain data is public and permanent. Continue?')) {
+        if (!confirm(`This will broadcast your score on the ${BT.name} blockchain (${BT.feeNote}). Chain data is public and permanent. Continue?`)) {
           b.disabled = false; b.textContent = original; return;
         }
         broadcastScore(stats, b);
       })
-      .catch(e => { alert('Login failed: ' + e.message); b.disabled = false; b.textContent = original; });
+      .catch(e => { BT.alert('Login failed: ' + e.message); b.disabled = false; b.textContent = original; });
   }
 });
 el.overlay.addEventListener('click', e => { if (e.target === el.overlay && langOpen) closeLangMenu(); });
@@ -2095,7 +2098,7 @@ function drawCell(c, px, py, s, t, k, alpha = 1) {
     c.fillStyle = k === 'coin' ? '#fff' : '#0e7d73';
     c.font = `800 ${Math.round(s * 0.36)}px Oxanium, system-ui, sans-serif`;
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(k === 'coin' ? 'H' : '$', cx, cy + s * 0.02);
+    c.fillText(k === 'coin' ? BT.coin[0] : '$', cx, cy + s * 0.02);
   }
   c.restore();
 }
@@ -2485,11 +2488,11 @@ requestAnimationFrame(frame);
   if (loginBtn) {
     loginBtn.addEventListener('click', async () => {
       if (window.HBPAuth && window.HBPAuth.current()) { window.HBPAuth.logout(); renderSession(); return; }
-      if (!window.HBPAuth || !window.HBPAuth.hasKeychain()) { alert('Hive Keychain extension not found. Install it to log in with your Hive account (guest play still works without it).'); return; }
-      const name = prompt('Hive username:');
+      if (!window.HBPAuth || !window.HBPAuth.hasKeychain()) { BT.alert('Hive Keychain extension not found. Install it to log in with your Hive account (guest play still works without it).'); return; }
+      const name = BT.prompt('Hive username:');
       if (!name) return;
       try { await window.HBPAuth.login(name, { server: RELAY_HTTP }); renderSession(); }
-      catch (e) { alert('Login failed: ' + e.message); }
+      catch (e) { BT.alert('Login failed: ' + e.message); }
     });
   }
   if (window.HBPAuth) window.HBPAuth.onChange(renderSession);
@@ -2499,9 +2502,9 @@ requestAnimationFrame(frame);
   const homeLoginBtn = $('#homeHiveLoginBtn');
   if (homeLoginBtn) {
     homeLoginBtn.addEventListener('click', async () => {
-      if (!window.HBPAuth || !window.HBPAuth.hasKeychain()) { alert('Hive Keychain extension not found. Install it to log in with your Hive account, or use "Play as guest" below.'); return; }
+      if (!window.HBPAuth || !window.HBPAuth.hasKeychain()) { BT.alert('Hive Keychain extension not found. Install it to log in with your Hive account, or use "Play as guest" below.'); return; }
       const typed = ($('#playerName')?.value || '').trim();
-      const name = typed || prompt('Hive username:');
+      const name = typed || BT.prompt('Hive username:');
       if (!name) return;
       const original = homeLoginBtn.textContent;
       homeLoginBtn.textContent = 'Signing…'; homeLoginBtn.disabled = true;
@@ -2511,7 +2514,7 @@ requestAnimationFrame(frame);
         if (nameField) nameField.value = session.username;
         $('#startForm').dispatchEvent(new Event('submit', { cancelable: true }));
       } catch (e) {
-        alert('Login failed: ' + e.message);
+        BT.alert('Login failed: ' + e.message);
       } finally {
         homeLoginBtn.textContent = original; homeLoginBtn.disabled = false;
       }
@@ -2520,14 +2523,14 @@ requestAnimationFrame(frame);
 
   function renderRoster(players) {
     if (!vsRoster) return;
-    vsRoster.innerHTML = players.map(p => `<li>${p.hive ? '@' + p.hive : p.name}${p.ready ? ' ✓' : ''}${p.over ? ' 💀' : ''}</li>`).join('');
+    vsRoster.innerHTML = players.map(p => `<li>${p.hive ? '@' + p.hive + (p.chain && p.chain !== window.BT.id ? ' (' + p.chain + ')' : '') : p.name}${p.ready ? ' ✓' : ''}${p.over ? ' 💀' : ''}</li>`).join('');
     if (vsReadyBtn) vsReadyBtn.hidden = players.length < 2;
   }
 
   if (vsJoinBtn) {
     vsJoinBtn.addEventListener('click', () => {
       const room = (vsRoom.value || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 12);
-      if (!room) { alert('Enter a room code'); return; }
+      if (!room) { BT.alert('Enter a room code'); return; }
       if (match) match.leave();
       const session = window.HBPAuth && window.HBPAuth.current();
       const transport = new window.HBPMultiplayer.WebSocketTransport(RELAY_WS);
@@ -2540,7 +2543,7 @@ requestAnimationFrame(frame);
       match.onStart(() => { if (vsLobby) vsLobby.hidden = true; if (vsMatchBox) vsMatchBox.hidden = false; });
       match.onResult(r => {
         if (vsLobby) vsLobby.hidden = false; if (vsMatchBox) vsMatchBox.hidden = true;
-        alert(r.winner === match.id ? 'You won the match!' : 'Match over — opponent won.');
+        BT.alert(r.winner === match.id ? 'You won the match!' : 'Match over — opponent won.');
       });
       vsJoinBtn.textContent = 'In room: ' + room;
       vsJoinBtn.disabled = true;
@@ -2556,8 +2559,8 @@ requestAnimationFrame(frame);
   // Clicking a player opens an Ecency Wave composer with a ready-made congratulations message.
   function congratsUrl(u, score, rank) {
     const period = { daily: 'today', weekly: 'this week', alltime: 'of all time' }[lbPeriod] || '';
-    const msg = `🐝 Congrats @${u}! #${rank} on the BeeTris leaderboard ${period} with ${Number(score).toFixed(3)} HIVE (play points) 🏆🍯 Can you beat it? https://hiveb3.github.io/beetris/ #beetris #hivegaming`;
-    return 'https://ecency.com/waves?text=' + encodeURIComponent(msg);
+    const msg = `🐝 Congrats @${u}! #${rank} on the BeeTris leaderboard ${period} with ${Number(score).toFixed(3)} ${window.BT.coin} (play points) 🏆🍯 Can you beat it? ${window.BT.site} ${window.BT.tags}`;
+    return window.BT.shareUrl(msg);
   }
   function renderGlobalLeaderboard(d) {
     const el2 = $('#globalLeaderboard'), moreBtn = $('#lbMoreBtn'), rankEl = $('#lbMyRank');
@@ -2569,7 +2572,7 @@ requestAnimationFrame(frame);
     // comparable between players regardless of where they're playing from
     const fmtWhen = iso => { try { return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'; } catch (e) { return ''; } };
     el2.innerHTML = entries.length
-      ? entries.map((e, i) => { const u = String(e.username || '').toLowerCase().replace(/[^a-z0-9.-]/g, ''); return `<li>#${i + 1} <a class="lb-user" href="${congratsUrl(u, e.score, i + 1)}" target="_blank" rel="noopener" title="Congratulate @${u} with a Wave on Ecency"><b>@${u}</b> 🎉</a> — ${e.score.toFixed(3)} <small style="opacity:.6">${fmtWhen(e.at)}</small></li>`; }).join('')
+      ? entries.map((e, i) => { const u = String(e.username || '').toLowerCase().replace(/[^a-z0-9.-]/g, ''); return `<li>#${i + 1} <a class="lb-user" href="${congratsUrl(u, e.score, i + 1)}" target="_blank" rel="noopener" title="Congratulate @${u} with ${window.BT.shareTitle}"><b>@${u}</b> 🎉</a> — ${e.score.toFixed(3)} <small style="opacity:.6">${fmtWhen(e.at)}</small></li>`; }).join('')
       : (lbOffset === 0 ? '<li style="opacity:.6">No verified scores yet — be the first!</li>' : '<li style="opacity:.6">No more entries.</li>');
     const total = (d && d.total) || 0;
     if (moreBtn) moreBtn.hidden = lbOffset + entries.length >= total;
@@ -2584,7 +2587,7 @@ requestAnimationFrame(frame);
     if (!el2) return;
     if (reset) { lbOffset = 0; lbEntries = []; el2.innerHTML = '<li style="opacity:.6">Loading…</li>'; }
     const me = lbMe();
-    const qs = new URLSearchParams({ period: lbPeriod, limit: LB_PAGE_SIZE, offset: lbOffset });
+    const qs = new URLSearchParams({ period: lbPeriod, limit: LB_PAGE_SIZE, offset: lbOffset, chain: window.BT.id });
     if (me) qs.set('username', me);
     fetch(`${RELAY_HTTP}/leaderboard?${qs}`)
       .then(r => r.json())
@@ -2635,12 +2638,24 @@ requestAnimationFrame(frame);
           statusEl.textContent = 'Pick an amount or enter a custom one first.';
           return;
         }
+        if (window.BT.id === 'blurt') {
+          if (!window.whalevault) { statusEl.textContent = 'WhaleVault extension not found — install it to send a tip.'; return; }
+          const s2 = window.HBPAuth && window.HBPAuth.current();
+          const from = s2 ? s2.username : (BT.prompt('Your Blurt username:') || '').trim().toLowerCase();
+          if (!from) return;
+          sendBtn.disabled = true; statusEl.textContent = 'Opening WhaleVault…';
+          window.HBPAuth.transfer(from, window.BT.tipTo, amount, 'BeeTris support — thank you! 🐝')
+            .then(() => { statusEl.textContent = 'Thank you so much — tip sent! 🐝💛'; })
+            .catch(e => { statusEl.textContent = 'Not sent: ' + (e.message || 'cancelled'); })
+            .finally(() => { sendBtn.disabled = false; });
+          return;
+        }
         if (!window.hive_keychain) {
           statusEl.textContent = 'Hive Keychain extension not found — install it to send a tip.';
           return;
         }
         const session = window.HBPAuth && window.HBPAuth.current();
-        const fromPrompt = session ? session.username : (window.prompt('Your Hive username:') || '').trim().toLowerCase();
+        const fromPrompt = session ? session.username : (BT.prompt('Your Hive username:') || '').trim().toLowerCase();
         if (!fromPrompt) return;
         sendBtn.disabled = true; statusEl.textContent = 'Opening Keychain…';
         const amountStr = amount.toFixed(3) + ' HIVE';
@@ -2655,6 +2670,21 @@ requestAnimationFrame(frame);
       });
     }
   })();
+})();
+</script>
+<script>
+(function () {
+  // chain-specific links and notes, then keep the page text in the chain's words (Blurt only)
+  const BT = window.BT, $ = s => document.querySelector(s);
+  const su = $('#signupLink'); if (su) su.href = BT.signupUrl;
+  if (BT.id === 'blurt') {
+    const ff = $('#funFact');
+    if (ff) ff.innerHTML = `🐝 Fun fact: <a href="${BT.voteUrl}" target="_blank" rel="noopener" style="color:inherit">@${BT.witness}</a> (Bea, the chatty cousin of @hive3) is a real Blurt witness, not just this game's theme. A vote helps it actually produce blocks! · <a href="https://hiveb3.github.io/beetris/" style="color:inherit" data-bt-keep>Play on Hive</a>`;
+  } else {
+    const ff = $('#funFact');
+    if (ff) ff.insertAdjacentHTML('beforeend', ' · <a href="blurt/" style="color:inherit">Play on Blurt</a>');
+  }
+  BT.watchDom();
 })();
 </script>
 </body>
