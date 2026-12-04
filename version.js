@@ -12,6 +12,7 @@ window.HBP_RELEASES = [
       'Versus rooms are shared: Hive and Blurt players can meet in the same room.',
       'Witness vote links now open a working voting page.',
       'Home screen fits short windows (laptops at 100% zoom): nothing is cut off at the top any more, and it scrolls if it still does not fit.',
+      'Game over as a guest: the "Log in to post this score" button is now clearly visible, so you can log in after the run and still put that score on-chain.',
     ],
   },
   {

@@ -470,6 +470,11 @@ kbd {
 }
 .start-card input:focus { outline: none; border-color: var(--honey); box-shadow: 0 0 0 3px rgba(245, 165, 36, 0.2); }
 .start-card .primary { width: 100%; height: 50px; }
+/* wallet login / on-chain buttons: a real, visible button (the hexagon .secondary hides its own border) */
+.wallet-btn { clip-path: none !important; border: 1.5px solid var(--hive) !important; border-radius: 10px !important; background: rgba(232, 169, 48, 0.12) !important; color: var(--fg) !important; }
+.wallet-btn:hover { background: rgba(232, 169, 48, 0.24) !important; }
+.wallet-note { font-size: 11.5px; color: var(--muted); margin: 6px 0 0; }
+.wallet-note a { color: inherit; }
 .hive-login { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; }
 .hive-login[disabled] { opacity: 0.55; cursor: not-allowed; }
 .hive-login small { font-size: 10.5px; border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; color: var(--muted); font-weight: 600; }
@@ -585,7 +590,8 @@ kbd {
 }
 @media (pointer: coarse) { .touch { display: flex; } }
 @media (max-height: 680px) { .hero-art { display: none; } .hero { grid-template-columns: minmax(0, 560px); } }
-@media (max-height: 680px) { .sheet .disclaimer { display: none; } .sheet .lead { font-size: 13px; } }
+@media (max-height: 780px) { .sheet .disclaimer { display: none; } }
+@media (max-height: 680px) { .sheet .lead { font-size: 13px; } }
 @media (max-height: 760px) {
   .hero-copy h1 { font-size: 44px; }
   .hero-copy h1 em { font-size: 17px; margin-top: 6px; }
@@ -643,7 +649,7 @@ kbd {
             <label for="playerName" data-i18n="playerName">玩家名稱</label>
             <input id="playerName" name="playerName" maxlength="16" data-i18n-ph="namePh" spellcheck="false">
             <button class="primary" type="submit" data-i18n="guestPlay">以訪客身分開始</button>
-            <button class="secondary hive-login" id="homeHiveLoginBtn" type="button"><span data-i18n="hiveLogin">用 Hive 帳號登入</span></button>
+            <button class="secondary hive-login wallet-btn" id="homeHiveLoginBtn" type="button">🔑 <span data-i18n="hiveLogin">用 Hive 帳號登入</span></button>
             <p class="note login-note" data-i18n="loginNote"></p>
             <p class="note onboard-note">🐝 <span data-i18n="newToHive">New to Hive?</span> <a href="https://ecency.com/signup/free?referral=hive3" id="signupLink" target="_blank" rel="noopener" data-i18n="createAccount">Create a free account on Ecency</a></p>
           </form>
@@ -727,7 +733,7 @@ kbd {
     </section>
     <section class="box wallet">
       <div class="player"><b id="pName"></b><small id="pStatus" data-i18n="guest">訪客</small></div>
-      <button class="ghost-btn" id="hiveLoginBtn" type="button" data-i18n="loginWithHive" style="margin:6px 0;width:100%">以 Hive 登入 / Login with Hive</button>
+      <button class="ghost-btn wallet-btn" id="hiveLoginBtn" type="button" data-i18n="loginWithHive" style="margin:6px 0;width:100%">以 Hive 登入 / Login with Hive</button>
       <div class="stat big"><label data-i18n="wallet">錢包</label><div class="num"><span id="hive">0.000</span><small>HIVE</small></div></div>
       <div class="stat hbd"><label data-i18n="hbdSavings">HBD 儲蓄</label><div class="num"><span id="hbd">0.000</span><small>HBD</small></div><div class="sub m-hide" id="interest"></div></div>
       <div class="sub m-hide" id="bestLine"></div>
@@ -1793,8 +1799,9 @@ function gameOver() {
     <p class="disclaimer" style="margin-bottom:14px">${t('disclaimer')}</p>
     ${record ? `<p class="record">${t('record')}</p>` : `<p class="best">${t('best')} <b>${fmt3(best)}</b></p><p></p>`}
     ${(window.HBPAuth && window.HBPAuth.current() && window.HBPAuth.current().verified)
-      ? `<button class="secondary" data-act="postscore" type="button" data-total="${total}" data-lines="${g.lines}" data-hf="${g.hfMax}" data-seconds="${Math.round(g.t / 1000)}" data-seed="${g.seed}">Post score on-chain (@${window.HBPAuth.current().username})</button>`
-      : `<button class="secondary" data-act="loginpost" type="button" data-total="${total}" data-lines="${g.lines}" data-hf="${g.hfMax}" data-seconds="${Math.round(g.t / 1000)}" data-seed="${g.seed}">Log in with Hive to post this score</button>`}
+      ? `<button class="secondary wallet-btn" data-act="postscore" type="button" data-total="${total}" data-lines="${g.lines}" data-hf="${g.hfMax}" data-seconds="${Math.round(g.t / 1000)}" data-seed="${g.seed}">⛓️ Post score on-chain (@${window.HBPAuth.current().username})</button>`
+      : `<button class="secondary wallet-btn" data-act="loginpost" type="button" data-total="${total}" data-lines="${g.lines}" data-hf="${g.hfMax}" data-seconds="${Math.round(g.t / 1000)}" data-seed="${g.seed}">🔑 Log in with Hive to post this score</button>
+         <p class="wallet-note">Your run is kept: log in now and it goes on-chain. Needs the <a href="${BT.walletUrl}" target="_blank" rel="noopener">${BT.wallet}</a> browser extension.</p>`}
     <button class="secondary" data-act="share" type="button" data-total="${total}" data-lines="${g.lines}" data-hf="${g.hfMax}">📣 Share result</button>
     <div class="actions"><button class="primary" data-act="start" type="button">${t('againBtn')}</button>
     <button class="secondary" data-act="home" type="button">${t('homeBtn')}</button>${langMenuBtn()}</div>
