@@ -50,14 +50,14 @@
   </div>
   <div class="card" id="winners" hidden><h2>🏆 Weekly winners</h2><div class="grid" id="winnerGrid"></div></div>
   <div class="card"><h2>🐝 Season leaderboard</h2><div class="scroll" id="board"><p class="muted">Loading…</p></div></div>
-  <div class="card" id="bonusCard" hidden><h2>🗳️ Witness votes, referrals and delegations</h2><div class="scroll" id="bonus"></div></div>
+  <div class="card" id="bonusCard" hidden><h2>🗳️ Witness votes, referrals, trail and delegations</h2><div class="scroll" id="bonus"></div></div>
   <div class="card">
     <h2>📜 How points work</h2>
     <ul>
       <li><b>No sign-up:</b> everyone who upvotes, reblogs, votes @hive3 as witness or delegates to the swarm is ranked. Reputation 48+, account older than 90 days, active in the last 30 days. <a href="https://peakd.com/hive-170283/@hive3/pollinators-wanted-en">Full rules</a>.</li>
       <li><b>To win a week</b> (draw and Honey back): reblog at least one swarm post that week. 🔁</li>
       <li><b>1 grain</b> for every 100% upvote on a swarm post less than 7 days old, and for every reblog of a different swarm post. Max 10 grains a week.</li>
-      <li><b>Bonus:</b> +1 for voting <a href="https://banksia.io/witnesses?search=hive3">@hive3 as witness</a> (once); referrals 3 / 6 / 20 for a new dolphin / orca / whale witness voter; weekly delegation points (100+ HP = 1, 1,000+ = 3, 10,000+ = 6, 100,000+ = 20).</li>
+      <li><b>Bonus:</b> +1 for voting <a href="https://banksia.io/witnesses?search=hive3">@hive3 as witness</a> (once); referrals 3 / 6 / 20 for a new dolphin / orca / whale witness voter; weekly delegation points (100+ HP = 1, 1,000+ = 3, 10,000+ = 6, 100,000+ = 20); +2 every week for following the <a href="https://new.hive.vote/@pollenpatron">@pollenpatron curation trail</a>.</li>
       <li><b>Draw:</b> 3 winners a week, one ticket per point, with the id of the first block after Sunday 23:59 UTC.</li>
     </ul>
   </div>
@@ -85,6 +85,7 @@ const REFERRAL = [[500000, 20, 'whale'], [50000, 6, 'orca'], [5000, 3, 'dolphin'
 const DELEGATION = [[100000, 20], [10000, 6], [1000, 3], [100, 1]];
 const WITNESS = 'hive3';
 const LEASE_EXCLUDE = ['omonomo'];
+const TRAIL_POINTS = 2, TRAIL_API = 'https://new.hive.vote/api/accounts/pollenpatron/followers?kind=curation';
 const NODES = ['https://api.hive.blog', 'https://api.deathwing.me', 'https://api.openhive.network', 'https://techcoderx.com'];
 
 // ---- helpers --------------------------------------------------------------------------------------------
@@ -199,6 +200,8 @@ async function draw(tickets, seed, k) {
     if (v.length < r.votes.length || r.votes.length < 1000) break;
     start = [WITNESS, v[v.length - 1].account + '\u0000'];
   }
+  const trail = new Set();
+  try { for (const f of await (await fetch(TRAIL_API)).json()) if (f.weight > 0) { trail.add(f.account); cand.add(f.account); } } catch (e) { /* hive.vote unreachable: no trail points shown */ }
   for (const [a, p] of CONTEST) {
     const d = await rpc('bridge.get_discussion', { author: a, permlink: p }).catch(() => null);
     if (!d) continue;
@@ -283,6 +286,7 @@ async function draw(tickets, seed, k) {
       if (!witnessGiven.has(a) && accs[a] && accs[a].witness_votes.includes(WITNESS)) { pts += 1; witnessGiven.add(a); bonusLog.push([w.n, a, 'Witness vote for @hive3', 1]); }
       const dl = (deleg[a] || []).filter(d => d.t <= w.s + DELEGATION_BY), tot = dl.reduce((s, d) => s + d.hp, 0);
       const dt = DELEGATION.find(([min]) => tot >= min);
+      if (trail.has(a)) { pts += TRAIL_POINTS; bonusLog.push([w.n, a, 'Follows the @pollenpatron curation trail', TRAIL_POINTS]); }
       if (dt && w.s + DELEGATION_BY <= now) { pts += dt[1]; bonusLog.push([w.n, a, `${Math.round(tot).toLocaleString('en-US')} HP delegated to the swarm`, dt[1]]); }
       if (pts > 0 || rows[a]) (rows[a] = rows[a] || {})[w.n] = pts;
     }
