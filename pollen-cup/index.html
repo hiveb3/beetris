@@ -85,7 +85,7 @@ const REFERRAL = [[500000, 20, 'whale'], [50000, 6, 'orca'], [5000, 3, 'dolphin'
 const DELEGATION = [[100000, 20], [10000, 6], [1000, 3], [100, 1]];
 const WITNESS = 'hive3';
 const LEASE_EXCLUDE = ['omonomo'];
-const NODES = ['https://api.hive.blog', 'https://api.deathwing.me', 'https://api.openhive.network', 'https://hive-api.arcange.eu'];
+const NODES = ['https://api.hive.blog', 'https://api.deathwing.me', 'https://api.openhive.network', 'https://techcoderx.com'];
 
 // ---- helpers --------------------------------------------------------------------------------------------
 const $ = id => document.getElementById(id);
@@ -100,9 +100,10 @@ async function rpc(method, params) {
   for (let i = 0; i < NODES.length * 2; i++) {
     const url = NODES[(node + i) % NODES.length];
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);   // a silent node must not stall the page
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
         body: JSON.stringify({ jsonrpc: '2.0', method, params, id: ++calls }) });
-      const j = await r.json();
+      const j = await r.json(); clearTimeout(timer);
       if (j.error) { if (/not found|does not exist|unknown account/i.test(j.error.message || '')) return null; throw new Error(j.error.message); }
       node = (node + i) % NODES.length;
       return j.result;
