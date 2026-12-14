@@ -45,7 +45,8 @@
     <div id="status">Reading the Hive blockchain…</div>
     <div class="bar"><div id="progress"></div></div>
     <p class="muted" style="margin:10px 0 0">Everything on this page is computed right now, in your browser, from public chain data, with the same rules as the official count.
-      The official result is the one published every Monday at 00:30 UTC by <a href="https://peakd.com/@beecounter">beecounter</a>.</p>
+      The official result is the one published every Monday at 00:30 UTC by <a href="https://peakd.com/@beecounter">beecounter</a>.
+      HP delegated to the swarm is counted in the official result (it needs a database this page can't reach).</p>
   </div>
   <div class="card" id="winners" hidden><h2>🏆 Weekly winners</h2><div class="grid" id="winnerGrid"></div></div>
   <div class="card"><h2>🐝 Season leaderboard</h2><div class="scroll" id="board"><p class="muted">Loading…</p></div></div>
@@ -53,8 +54,8 @@
   <div class="card">
     <h2>📜 How points work</h2>
     <ul>
-      <li><b>Join:</b> reply 🌼 under one of the <a href="https://peakd.com/hive-170283/@hive3/pollinators-wanted-en">contest posts</a>. Reputation 48+, account older than 90 days, active in the last 30 days.</li>
-      <li><b>Every week:</b> reblog at least one swarm post. No reblog = no points that week.</li>
+      <li><b>No sign-up:</b> everyone who upvotes, reblogs, votes @hive3 as witness or delegates to the swarm is ranked. Reputation 48+, account older than 90 days, active in the last 30 days. <a href="https://peakd.com/hive-170283/@hive3/pollinators-wanted-en">Full rules</a>.</li>
+      <li><b>To win a week</b> (draw and Honey back): reblog at least one swarm post that week. 🔁</li>
       <li><b>1 grain</b> for every 100% upvote on a swarm post less than 7 days old, and for every reblog of a different swarm post. Max 10 grains a week.</li>
       <li><b>Bonus:</b> +1 for voting <a href="https://banksia.io/witnesses?search=hive3">@hive3 as witness</a> (once); referrals 3 / 6 / 20 for a new dolphin / orca / whale witness voter; weekly delegation points (100+ HP = 1, 1,000+ = 3, 10,000+ = 6, 100,000+ = 20).</li>
       <li><b>Draw:</b> 3 winners a week, one ticket per point, with the id of the first block after Sunday 23:59 UTC.</li>
@@ -83,6 +84,7 @@ const DAY = 86400e3, WEEK = 7 * DAY, VOTE_WINDOW = 7 * DAY, DELEGATION_BY = 3 * 
 const REFERRAL = [[500000, 20, 'whale'], [50000, 6, 'orca'], [5000, 3, 'dolphin']];
 const DELEGATION = [[100000, 20], [10000, 6], [1000, 3], [100, 1]];
 const WITNESS = 'hive3';
+const LEASE_EXCLUDE = ['omonomo'];
 const NODES = ['https://api.hive.blog', 'https://api.deathwing.me', 'https://api.openhive.network', 'https://hive-api.arcange.eu'];
 
 // ---- helpers --------------------------------------------------------------------------------------------
@@ -179,21 +181,36 @@ async function draw(tickets, seed, k) {
     const s = SEASON_START + k * WEEK; return { n: k + 1, s, e: s + WEEK, done: s + WEEK <= now - 5 * 60e3 };
   });
 
-  // 1. entrants and referral declarations
-  status('Reading the 🌼 entries…', 5);
-  const entry = new Map(), refs = new Map();
+  // 1. participants: everyone who upvoted, reblogged, voted @hive3 as witness or was named as a referrer
+  status('Finding the pollinators…', 5);
+  const posts = (await pool(FAMILY, 4, f => rootPosts(f, SEASON_START - 120 * DAY))).flat();
+  const cand = new Set(), refs = new Map(), votesBy = new Map();
+  await pool(posts, 6, async p => {
+    const id = `${p.author}/${p.permlink}`;
+    const av = (await rpc('condenser_api.get_active_votes', [p.author, p.permlink]).catch(() => [])) || [];
+    votesBy.set(id, av);
+    for (const v of av) if (v.percent === 10000 && ts(v.time) >= SEASON_START) cand.add(v.voter);
+    for (const r of (await rpc('condenser_api.get_reblogged_by', [p.author, p.permlink]).catch(() => [])) || []) cand.add(r);
+  });
+  for (let start = [WITNESS, '']; ;) {
+    const r = await rpc('database_api.list_witness_votes', { start, limit: 1000, order: 'by_witness_account' });
+    const v = r.votes.filter(x => x.witness === WITNESS); v.forEach(x => cand.add(x.account));
+    if (v.length < r.votes.length || r.votes.length < 1000) break;
+    start = [WITNESS, v[v.length - 1].account + '\u0000'];
+  }
   for (const [a, p] of CONTEST) {
     const d = await rpc('bridge.get_discussion', { author: a, permlink: p }).catch(() => null);
     if (!d) continue;
     for (const c of Object.values(d).sort((x, y) => ts(x.created) - ts(y.created))) {
       if (c.depth === 0 || FAMILY.includes(c.author)) continue;
-      const m = c.body.match(/🗳️?\s*@?([a-z][a-z0-9.-]{2,15})/i);
-      if (m && !refs.has(c.author)) refs.set(c.author, m[1].toLowerCase().replace(/[.-]+$/, ''));
-      if ((ANY_REPLY || c.body.includes('🌼')) && !entry.has(c.author)) entry.set(c.author, ts(c.created));
+      const m = c.body.match(/🗳\uFE0F?\s*@?([a-z][a-z0-9.-]{2,15})/i);
+      if (m && !refs.has(c.author)) { refs.set(c.author, m[1].toLowerCase().replace(/[.-]+$/, '')); cand.add(refs.get(c.author)); }
+      if (ANY_REPLY) cand.add(c.author);
     }
   }
-  const names = [...entry.keys()].sort();
-  if (!names.length) { status('No entries yet: reply 🌼 under a contest post to be the first pollinator!', 100); $('board').innerHTML = '<p class="muted">No pollinators yet.</p>'; return; }
+  for (const x of [...FAMILY, ...LEASE_EXCLUDE]) cand.delete(x);
+  const names = [...cand].sort();
+  if (!names.length) { status('No pollinators yet: upvote, reblog or vote @hive3 as witness to be the first!', 100); $('board').innerHTML = '<p class="muted">No pollinators yet.</p>'; return; }
 
   // 2. eligibility
   status(`Checking ${names.length} pollinators…`, 12);
@@ -222,14 +239,10 @@ async function draw(tickets, seed, k) {
 
   // 4. 100% upvotes on swarm root posts
   status('Reading votes on swarm posts…', 45);
-  const posts = (await pool(FAMILY, 4, f => rootPosts(f, SEASON_START - VOTE_WINDOW))).flat();
   const votes = [];
   const baseSet = new Set(base);
-  await pool(posts, 6, async p => {
-    const av = await rpc('condenser_api.get_active_votes', [p.author, p.permlink]).catch(() => []);
-    for (const v of av || []) if (baseSet.has(v.voter) && v.percent === 10000)
-      votes.push({ voter: v.voter, t: ts(v.time), created: ts(p.created), id: `${p.author}/${p.permlink}` });
-  });
+  for (const p of posts) for (const v of votesBy.get(`${p.author}/${p.permlink}`) || [])
+    if (baseSet.has(v.voter) && v.percent === 10000) votes.push({ voter: v.voter, t: ts(v.time), created: ts(p.created), id: `${p.author}/${p.permlink}` });
 
   // 5. witness votes, referrals, delegations
   status('Reading witness votes and delegations…', 70);
@@ -258,8 +271,10 @@ async function draw(tickets, seed, k) {
   status('Counting points…', 82);
   const rows = {}; const witnessGiven = new Set(), referred = new Set(); const bonusLog = [];
   for (const w of weeks) {
-    const elig = base.filter(a => reblogs[a].some(r => r.t >= w.s && r.t < w.e));
+    const elig = base;
     const el = new Set(elig);
+    const canWin = new Set(base.filter(a => reblogs[a].some(r => r.t >= w.s && r.t < w.e)));
+    w.canWin = canWin;
     for (const a of elig) {
       const ids = new Set(reblogs[a].filter(r => r.t >= w.s && r.t < w.e).map(r => 'rb:' + r.id));
       for (const v of votes) if (v.voter === a && v.t >= w.s && v.t < w.e && v.t - v.created <= VOTE_WINDOW) ids.add(v.id);
@@ -268,10 +283,10 @@ async function draw(tickets, seed, k) {
       const dl = (deleg[a] || []).filter(d => d.t <= w.s + DELEGATION_BY), tot = dl.reduce((s, d) => s + d.hp, 0);
       const dt = DELEGATION.find(([min]) => tot >= min);
       if (dt && w.s + DELEGATION_BY <= now) { pts += dt[1]; bonusLog.push([w.n, a, `${Math.round(tot).toLocaleString('en-US')} HP delegated to the swarm`, dt[1]]); }
-      (rows[a] = rows[a] || {})[w.n] = pts;
+      if (pts > 0 || rows[a]) (rows[a] = rows[a] || {})[w.n] = pts;
     }
     for (const r of refInfo) if (!referred.has(r.voter) && r.t >= w.s && r.t < w.e && el.has(r.referrer)) {
-      referred.add(r.voter); rows[r.referrer][w.n] += r.points;
+      referred.add(r.voter); (rows[r.referrer] = rows[r.referrer] || {})[w.n] = (rows[r.referrer][w.n] || 0) + r.points;
       bonusLog.push([w.n, r.referrer, `brought @${r.voter} (${r.size}, ${Math.round(r.hp).toLocaleString('en-US')} HP) to vote @hive3`, r.points]);
     }
   }
@@ -281,7 +296,7 @@ async function draw(tickets, seed, k) {
   for (const w of weeks.filter(w => w.done)) {
     status(`Drawing week ${w.n}…`, 90);
     const b = await blockAfter(w.e);
-    const won = await draw(Object.entries(rows).map(([a, r]) => [a, r[w.n] || 0]), b.id, WINNERS);
+    const won = await draw(Object.entries(rows).filter(([a]) => w.canWin.has(a)).map(([a, r]) => [a, r[w.n] || 0]), b.id, WINNERS);
     winners.push({ w, b, won });
   }
 
@@ -289,7 +304,7 @@ async function draw(tickets, seed, k) {
   const list = Object.entries(rows).map(([a, r]) => [a, r, Object.values(r).reduce((s, n) => s + n, 0)]).sort((x, y) => y[2] - x[2] || (x[0] < y[0] ? -1 : 1));
   const wins = new Map(); for (const x of winners) for (const v of x.won) wins.set(v.account, (wins.get(v.account) || 0) + 1);
   $('board').innerHTML = list.length ? `<table><thead><tr><th>#</th><th>Pollinator</th>${weeks.map(w => `<th>Week ${w.n}${w.done ? '' : '<span class="pill live">live</span>'}</th>`).join('')}<th>Total</th></tr></thead><tbody>` +
-    list.map(([a, r, t], i) => `<tr class="${i < 3 ? 'top' : ''}"><td>${i + 1}</td><td>${user(a)}${wins.has(a) ? ' 🏆'.repeat(wins.get(a)) : ''}</td>${weeks.map(w => `<td>${r[w.n] || 0}</td>`).join('')}<td class="total">${t}</td></tr>`).join('') +
+    list.map(([a, r, t], i) => `<tr class="${i < 3 ? 'top' : ''}"><td>${i + 1}</td><td>${user(a)}${wins.has(a) ? ' 🏆'.repeat(wins.get(a)) : ''}${weeks[weeks.length - 1].canWin.has(a) ? ' <span class="pill" title="Reblogged a swarm post this week: in the draw">🔁 in the draw</span>' : ''}</td>${weeks.map(w => `<td>${r[w.n] || 0}</td>`).join('')}<td class="total">${t}</td></tr>`).join('') +
     '</tbody></table>' : '<p class="muted">No points yet this season: remember the weekly reblog of a swarm post!</p>';
   if (winners.length) {
     $('winners').hidden = false;
@@ -303,8 +318,9 @@ async function draw(tickets, seed, k) {
       bonusLog.sort((x, y) => x[0] - y[0]).map(([w, a, why, n]) => `<tr><td>${w}</td><td>${user(a)}</td><td style="text-align:left;white-space:normal">${esc(why)}</td><td>+${n}</td></tr>`).join('') + '</tbody></table>';
   }
   const excluded = names.length - Object.keys(rows).length;
+  const inDraw = weeks[weeks.length - 1].canWin.size;
   const next = new Date(Math.min(SEASON_START + WEEKS * WEEK, SEASON_START + Math.ceil((now - SEASON_START) / WEEK) * WEEK) + 30 * 60e3);
-  status(`${names.length} pollinators entered · ${Object.keys(rows).length} with points` + (excluded ? ` · ${excluded} without points yet (weekly reblog missing, or reputation/age/activity rules)` : '') +
+  status(`${Object.keys(rows).length} pollinators with points · ${inDraw} in this week's draw (weekly reblog done)` + (excluded ? ` · ${excluded} supporters not counted (reputation/age/activity rules)` : '') +
     ` · updated ${new Date().toUTCString().slice(5, 22)} UTC · next official count ${next.toUTCString().slice(0, 22)} UTC`, 100);
 })().catch(e => status('Could not read the chain right now: ' + e.message + '. Reload the page in a minute.', 100));
 </script>
